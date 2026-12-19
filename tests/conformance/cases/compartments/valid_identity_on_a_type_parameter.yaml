@@ -1,0 +1,52 @@
+spec_version: "0.6"
+features:
+  - compartments
+  - generic_processes
+  - node_map
+traits:
+  Labware:
+    description: Something a protocol moves content into and out of.
+types:
+  Plate96:
+    domain: object
+    compartments: {}
+    implements: [Labware]
+processes:
+  transfer_matching:
+    kind: atomic
+    type_params:
+      C: { domain: object }
+    where:
+      - Labware<C>
+    inputs:
+      src: { type: C, phase: data }
+      dest: { type: C, phase: data }
+    outputs:
+      src: { type: C, phase: data }
+      dest: { type: C, phase: data }
+    objects:
+      map:
+        outputs.src: inputs.src
+        outputs.dest: inputs.dest
+    compartment_map:
+      - { from: inputs.src, to: outputs.dest, kind: identity }
+      - { from: inputs.dest, to: outputs.src, kind: none }
+  main:
+    kind: composite
+    inputs:
+      src: { type: Plate96, phase: data }
+      dest: { type: Plate96, phase: data }
+    outputs:
+      src: { type: Plate96, phase: data }
+      dest: { type: Plate96, phase: data }
+    body:
+      nodes:
+        - id: Move
+          process: transfer_matching
+          state:
+            src: { from: inputs.src }
+            dest: { from: inputs.dest }
+      returns:
+        src: { from: Move.src }
+        dest: { from: Move.dest }
+entry: main

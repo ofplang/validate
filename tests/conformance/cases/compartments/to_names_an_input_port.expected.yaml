@@ -1,0 +1,6 @@
+outcome: invalid
+errors:
+  - code: compartment_path_invalid
+    path: "processes.main.compartment_map[2].to"
+notes: >-
+  The mirror of `from_names_an_output_port`: a `to` names an output port.

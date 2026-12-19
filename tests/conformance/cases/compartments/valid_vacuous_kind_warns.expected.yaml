@@ -1,0 +1,9 @@
+outcome: valid
+warnings:
+  - code: compartment_kind_vacuous
+    path: "processes.main.compartment_map"
+notes: >-
+  Neither type declares compartments, so each port has exactly one (29.1) and
+  the five kinds other than `none` coincide there: `one_to_one` says no more
+  than `opaque` would. Hygiene and not soundness, so a warning. `none` is not
+  warned about, because it still says that content does not cross.

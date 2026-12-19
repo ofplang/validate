@@ -1,0 +1,7 @@
+outcome: invalid
+errors:
+  - code: unknown_compartment_kind
+    path: "processes.main.compartment_map[0].kind"
+notes: >-
+  The six kinds of 29.4 are a closed vocabulary. `one_to_none` reads plausibly
+  and is not one of them: nothing reaching anywhere is `none`.

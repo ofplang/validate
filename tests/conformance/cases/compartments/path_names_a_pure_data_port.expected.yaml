@@ -1,0 +1,7 @@
+outcome: invalid
+errors:
+  - code: compartment_path_invalid
+    path: "processes.main.compartment_map[2].from"
+notes: >-
+  A Pure Data port has no compartments at all (29.3), as it has no Object slots
+  to take them from (29.2). The same rule an `objects` section follows.

@@ -1,0 +1,10 @@
+outcome: invalid
+errors:
+  - code: compartment_pair_unaccounted
+    path: "processes.main.compartment_map"
+notes: >-
+  A process that declares a compartment_map accounts for every pair of its
+  Object ports across two carriers (29.6). `inputs.tube -> outputs.plate` is
+  left out. Across two carriers an omission would claim that nothing crossed,
+  and `none` is the zero of composition, so a forgotten crossing is cut rather
+  than weakened and nothing downstream would catch it.

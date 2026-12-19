@@ -1,0 +1,14 @@
+spec_version: "0.6"
+features:
+  - compartments
+types:
+  Plate96:
+    domain: object
+    compartments:
+      wells: 96
+processes:
+  main:
+    kind: atomic
+    inputs: {}
+    outputs: {}
+entry: main

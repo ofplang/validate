@@ -1,0 +1,9 @@
+outcome: invalid
+errors:
+  - code: compartment_marker_disagrees
+    path: "processes.main.compartment_map"
+notes: >-
+  The marker states that the map on compartments is the identity: `identity` on
+  one carrier and `none` across two (29.7). Content crossing to the tube is not
+  that. A process that moves something writes its entries and leaves the marker
+  off; the marker is for a process that moves nothing.

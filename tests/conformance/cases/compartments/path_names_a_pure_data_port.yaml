@@ -1,0 +1,28 @@
+spec_version: "0.6"
+features:
+  - compartments
+types:
+  Plate96:
+    domain: object
+    compartments: {}
+  Tube15ml:
+    domain: object
+processes:
+  main:
+    kind: atomic
+    inputs:
+      plate: { type: Plate96, phase: data }
+      tube: { type: Tube15ml, phase: data }
+      volume_ul: { type: Float, phase: data }
+    outputs:
+      plate: { type: Plate96, phase: data }
+      tube: { type: Tube15ml, phase: data }
+    objects:
+      map:
+        outputs.plate: inputs.plate
+        outputs.tube: inputs.tube
+    compartment_map:
+      - { from: inputs.plate, to: outputs.tube, kind: many_to_one }
+      - { from: inputs.tube, to: outputs.plate, kind: none }
+      - { from: inputs.volume_ul, to: outputs.tube, kind: none }
+entry: main

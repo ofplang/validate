@@ -1,0 +1,23 @@
+spec_version: "0.6"
+features:
+  - compartments
+types:
+  Tube15ml:
+    domain: object
+processes:
+  main:
+    kind: atomic
+    inputs:
+      a: { type: Tube15ml, phase: data }
+      b: { type: Tube15ml, phase: data }
+    outputs:
+      a: { type: Tube15ml, phase: data }
+      b: { type: Tube15ml, phase: data }
+    objects:
+      map:
+        outputs.a: inputs.a
+        outputs.b: inputs.b
+    compartment_map:
+      - { from: inputs.a, to: outputs.b, kind: one_to_one }
+      - { from: inputs.b, to: outputs.a, kind: none }
+entry: main

@@ -1,0 +1,7 @@
+outcome: valid
+warnings: []
+notes: >-
+  Both carriers through, both cross-carrier pairs written. The two same-carrier
+  pairs are left out and are `identity` (29.6), which is what pooling a column
+  into a tube means for what stays behind. No vacuity warning: `Plate96`
+  declares compartments, so the pair is not one where the five kinds coincide.

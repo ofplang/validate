@@ -1,0 +1,34 @@
+spec_version: "0.6"
+features:
+  - compartments
+types:
+  Plate96:
+    domain: object
+    compartments: {}
+processes:
+  seal:
+    kind: atomic
+    inputs:
+      plate: { type: Plate96, phase: data }
+    outputs:
+      plate: { type: Plate96, phase: data }
+    objects:
+      map:
+        outputs.plate: inputs.plate
+  main:
+    kind: composite
+    inputs:
+      plate: { type: Plate96, phase: data }
+    outputs:
+      plate: { type: Plate96, phase: data }
+    compartment_map:
+      - { from: inputs.plate, to: outputs.plate, kind: identity }
+    body:
+      nodes:
+        - id: Seal
+          process: seal
+          state:
+            plate: { from: inputs.plate }
+      returns:
+        plate: { from: Seal.plate }
+entry: main

@@ -1,0 +1,8 @@
+outcome: invalid
+errors:
+  - code: compartments_on_non_atomic
+    path: "processes.main.compartment_map"
+notes: >-
+  A composite's relation is composed along its bindings and `returns` (29.8), so
+  there is nothing for it to declare. Writing one would let a document assert a
+  relation its own body contradicts.

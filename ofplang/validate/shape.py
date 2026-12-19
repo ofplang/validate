@@ -54,10 +54,17 @@ _PROCESS_KINDS = {"atomic", "composite"}
 _ATOMIC_KEYS = {
     "kind", "inputs", "outputs", "objects", "script",
     "type_params", "where", "behavior", "contracts", "description",
+    "compartment_map",
 }
+# `compartment_map` is listed for a composite too, though only an atomic process
+# may carry one (spec 29.9 check 7). A composite derives its relation and never
+# declares it, and saying so is the compartments pass's own diagnostic, with the
+# reason in it; leaving the key out here would instead report it as an unknown
+# key and say nothing about why a composite has no such section.
 _COMPOSITE_KEYS = {
     "kind", "inputs", "outputs", "body", "objects",
     "type_params", "where", "behavior", "contracts", "description",
+    "compartment_map",
 }
 
 # Closed key sets for the type/trait layer and process port/type-param
@@ -71,7 +78,7 @@ _COMPOSITE_KEYS = {
 _IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 _TRAIT_KEYS = {"description"}
-_TYPE_KEYS = {"domain", "implements", "view", "description"}
+_TYPE_KEYS = {"domain", "implements", "view", "description", "compartments"}
 _VIEW_FIELD_KEYS = {"type", "value"}
 _PORT_KEYS = {"type", "phase"}
 _TYPE_PARAM_KEYS = {"domain"}

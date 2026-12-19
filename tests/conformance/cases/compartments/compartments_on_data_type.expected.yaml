@@ -1,0 +1,7 @@
+outcome: invalid
+errors:
+  - code: compartments_on_data_type
+    path: "types.Reading.compartments"
+notes: >-
+  29.1 allows `compartments` only where `domain` is `object`. A Data value holds
+  no content, so there is no interior for a coordinate system to address.

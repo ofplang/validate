@@ -60,6 +60,7 @@ IMPLEMENTED_CATEGORIES = {
     "references",
     "aggregation",
     "bindings",
+    "compartments",
 }
 
 

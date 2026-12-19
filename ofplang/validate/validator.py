@@ -137,6 +137,7 @@ def validate(
     # the pass modules — keeps the public API cheap to import.
     from ofplang.validate import bindings as bindings_pass
     from ofplang.validate import bounds as bounds_pass
+    from ofplang.validate import compartments as compartments_pass
     from ofplang.validate import contracts as contracts_pass
     from ofplang.validate import duplicates as duplicates_pass
     from ofplang.validate import entry as entry_pass
@@ -214,6 +215,10 @@ def validate(
         features_pass.check_features(root, diags, mode)
         objects_pass.check_behavior(root, diags)
         skeletons = objects_pass.check_objects(root, diags, env, sigs)
+        # Compartments (spec 29.9): declaration checks only, and they read the
+        # same signatures and the same `objects.map` the Object layer just
+        # checked, so they come straight after it.
+        compartments_pass.check_compartments(root, diags, env, sigs, mode)
         generics_pass.check_generics(root, diags, env)
         script_pass.check_scripts(root, diags, env)
         nodes_pass.check_nodes(root, diags, sigs, skeletons)

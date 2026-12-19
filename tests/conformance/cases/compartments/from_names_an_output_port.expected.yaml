@@ -1,0 +1,10 @@
+outcome: invalid
+errors:
+  - code: compartment_path_invalid
+    path: "processes.main.compartment_map[2].from"
+notes: >-
+  Content moves from before a process to after it, and an atomic process has no
+  interior in which one thing is earlier than another, so an entry runs from an
+  input port to an output port and two output ports stand in no relation (29.3).
+  The two genuine cross-carrier pairs are written above, so nothing is
+  unaccounted and this is the only finding.

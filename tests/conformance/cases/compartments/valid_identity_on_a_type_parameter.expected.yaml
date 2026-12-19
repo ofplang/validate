@@ -1,0 +1,9 @@
+outcome: valid
+warnings: []
+notes: >-
+  `identity` between two ports that both name the type parameter `C`. They are
+  the same type however an invocation resolves them, so check 5 holds without
+  the invocation being looked at. A generic process is where the kind
+  vocabulary has to work at `Plate96` and at a one-compartment type alike:
+  `identity` is the strongest thing true of both, and at the one-compartment
+  instantiation it degenerates rather than becoming unwritable.

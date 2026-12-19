@@ -1,0 +1,9 @@
+outcome: invalid
+errors:
+  - code: compartment_identity_type_mismatch
+    path: "processes.main.compartment_map"
+notes: >-
+  `identity` requires both ports to resolve to the same type (29.4). The
+  diagonal is meaningless between two coordinate systems that are not the same
+  one: there is no well of a tube to answer to well A1 of a plate. The bound the
+  author meant is `one_to_one`, which says at most one without naming which.

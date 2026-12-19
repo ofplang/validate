@@ -322,8 +322,57 @@ BAD_CONDITION_TYPE = "bad_condition_type"
 # such a port is bounded in fact is not something validation can decide.
 ARRAY_OUTPUT_LENGTH_NOT_DERIVABLE = "array_output_length_not_derivable"
 
+# --- Compartments (spec 29) ------------------------------------------------
+# An experimental feature (spec 4.5). Every code here reports a declaration a
+# process or type wrote; none of them reports a derived relation, because
+# nothing in 29.9 asks validation to derive one.
+
+#: `compartments` on a type whose `domain` is not `object` (spec 29.9 check 1).
+COMPARTMENTS_ON_DATA_TYPE = "compartments_on_data_type"
+
+#: A `compartments` mapping with anything in it (spec 29.9 check 2). v0 states
+#: no number of compartments and gives no way to name one, so the mapping is
+#: empty; a non-empty one is left to a later revision.
+COMPARTMENTS_NOT_EMPTY = "compartments_not_empty"
+
+#: A `from` or `to` that does not name an Object-bearing port of the process,
+#: or names one on the wrong side (spec 29.9 check 3). An entry runs from an
+#: input port to an output port: those are the two sides a relation has, since
+#: an atomic process has no interior in which one thing is earlier than another.
+COMPARTMENT_PATH_INVALID = "compartment_path_invalid"
+
+#: A `kind` outside the six of spec 29.4 (check 4).
+UNKNOWN_COMPARTMENT_KIND = "unknown_compartment_kind"
+
+#: `kind: identity` between ports whose resolved types differ (spec 29.9
+#: check 5). The diagonal is meaningless between two coordinate systems that
+#: are not the same one.
+COMPARTMENT_IDENTITY_TYPE_MISMATCH = "compartment_identity_type_mismatch"
+
+#: A cross-carrier (input port, output port) pair that nothing accounts for
+#: (spec 29.9 check 6). A same-carrier pair left out is `identity`; across two
+#: carriers an omission would claim that nothing crossed, and `none` is the zero
+#: of composition, so a forgotten crossing is cut rather than weakened.
+COMPARTMENT_PAIR_UNACCOUNTED = "compartment_pair_unaccounted"
+
+#: `compartment_map` on a process that is not atomic (spec 29.9 check 7). A
+#: composite derives its relation from its body and never declares one.
+COMPARTMENTS_ON_NON_ATOMIC = "compartments_on_non_atomic"
+
+#: A written `compartment_map` that disagrees with the
+#: `compartment_identity_map` marker the same process carries (spec 29.9
+#: check 8).
+COMPARTMENT_MARKER_DISAGREES = "compartment_marker_disagrees"
+
+#: Advisory (spec 29.4): a `kind` other than `none` written between two ports
+#: that each have exactly one compartment says no more than any other of the
+#: five, since they all coincide there. Hygiene, not soundness.
+COMPARTMENT_KIND_VACUOUS = "compartment_kind_vacuous"
+
 #: Advisory codes. A warning never makes a document invalid.
-WARNING_CODES: frozenset[str] = frozenset({ARRAY_OUTPUT_LENGTH_NOT_DERIVABLE})
+WARNING_CODES: frozenset[str] = frozenset(
+    {ARRAY_OUTPUT_LENGTH_NOT_DERIVABLE, COMPARTMENT_KIND_VACUOUS}
+)
 
 
 def _collect_codes() -> frozenset[str]:

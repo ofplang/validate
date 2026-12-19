@@ -1,4 +1,4 @@
-spec_version: "0.6"
+spec_version: "0.7"
 processes:
   main:
     kind: atomic

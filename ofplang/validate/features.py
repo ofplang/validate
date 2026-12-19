@@ -27,9 +27,10 @@ V0_FEATURES = frozenset(
         "python_script_processes",
         # `scheduling_policies` was removed in revision 0.5 (spec 23): naming it
         # is now `unknown_feature`, like any other name v0 does not define.
-        # Experimental (spec 4.5): an ordinary feature here, with no migration
+        # Experimental (spec 4.5): ordinary features here, with no migration
         # path promised across a revision.
         "units",
+        "compartments",
     }
 )
 
@@ -82,6 +83,11 @@ def derive_required(doc: YMap) -> set[str]:
             decl = types.get(tname)
             if isinstance(decl, YMap) and _has_unit_suffix(decl.get("view")):
                 required.add("units")
+            # A type declaring compartments requires the feature, empty mapping
+            # and all: writing the section is use of the syntax, as a
+            # dimensionless unit suffix is (spec 4.3, 29.1).
+            if isinstance(decl, YMap) and decl.get("compartments") is not None:
+                required.add("compartments")
 
     processes = doc.get("processes")
     if not isinstance(processes, YMap):
@@ -117,6 +123,19 @@ def derive_required(doc: YMap) -> set[str]:
         # A unit suffix on any port type requires units (spec 4.3, 28.2).
         if _has_unit_suffix(proc.get("inputs")) or _has_unit_suffix(proc.get("outputs")):
             required.add("units")
+
+        # A `compartment_map` section, or the `compartment_identity_map`
+        # behavior marker, requires compartments (spec 4.3, 29.7). Read
+        # syntactically like every other derivation: the section being written
+        # is the test, whatever it contains.
+        if proc.get("compartment_map") is not None:
+            required.add("compartments")
+        behavior = proc.get("behavior")
+        if isinstance(behavior, YSeq) and any(
+            isinstance(item, YScalar) and item.text == "compartment_identity_map"
+            for item in behavior.items
+        ):
+            required.add("compartments")
 
     return required
 

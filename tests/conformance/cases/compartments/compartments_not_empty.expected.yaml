@@ -1,0 +1,8 @@
+outcome: invalid
+errors:
+  - code: compartments_not_empty
+    path: "types.Plate96.compartments"
+notes: >-
+  v0 states no number of compartments and gives no way to name one (29.1). The
+  mapping is empty; a non-empty one is left to a later revision, so writing into
+  it now would mean something this revision does not define.

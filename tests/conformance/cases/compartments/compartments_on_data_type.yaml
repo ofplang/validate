@@ -1,0 +1,13 @@
+spec_version: "0.6"
+features:
+  - compartments
+types:
+  Reading:
+    domain: data
+    compartments: {}
+processes:
+  main:
+    kind: atomic
+    inputs: {}
+    outputs: {}
+entry: main

@@ -1,0 +1,9 @@
+outcome: valid
+warnings: []
+notes: >-
+  A transport step carrying a plate and a tube. The marker accounts for all four
+  pairs on its own -- `identity` on the two same-carrier ones and `none` on the
+  two across -- so the process owes no entry however many carriers it holds
+  (29.7). Were the marker read over same-carrier pairs alone it would be
+  unusable here, and the only way through would be the two `none` entries it
+  exists to replace.

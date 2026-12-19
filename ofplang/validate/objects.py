@@ -50,11 +50,15 @@ from ofplang.validate.types import (
 )
 from ofplang.validate.yamlnode import YMap, YNode, YScalar, YSeq
 
-# The one behavior marker v0 defines (spec 15). A process that omits `objects`
-# entirely and declares it gets a same-name identity map inferred for its
-# top-level Object-bearing ports.
+# The behavior markers v0 defines (spec 15). A process that omits `objects`
+# entirely and declares `object_identity_map` gets a same-name identity map
+# inferred for its top-level Object-bearing ports.
 OBJECT_IDENTITY_MAP = "object_identity_map"
-BEHAVIOR_MARKERS = frozenset({OBJECT_IDENTITY_MAP})
+# Under the `compartments` feature (spec 29.7): the map on compartments is the
+# identity -- every same-carrier port pair `identity` and every cross-carrier
+# pair `none`. Independent of `object_identity_map`; neither implies the other.
+COMPARTMENT_IDENTITY_MAP = "compartment_identity_map"
+BEHAVIOR_MARKERS = frozenset({OBJECT_IDENTITY_MAP, COMPARTMENT_IDENTITY_MAP})
 
 
 def _has_behavior(proc: YMap, marker: str) -> bool:
