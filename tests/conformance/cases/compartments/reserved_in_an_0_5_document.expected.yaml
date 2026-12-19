@@ -1,0 +1,13 @@
+outcome: invalid
+errors:
+  - code: reserved_name
+    path: "processes.main.inputs.compartments"
+  - code: reserved_name
+    path: "processes.main.outputs.compartment_map"
+notes: >-
+  The one thing revision 0.6 takes away. `compartments` and `compartment_map`
+  are structural keys now (2.4), so a name that was free before is not, and the
+  document declares 0.5: the reserved list is the implementation's current one
+  and is not read per revision, which is what the CHANGELOG's migration note
+  means by renaming them. This is the whole of what a 0.5 document has to do
+  about 0.6, and it is why a sibling capped below this release.

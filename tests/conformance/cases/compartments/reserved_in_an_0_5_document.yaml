@@ -1,0 +1,12 @@
+spec_version: "0.5"
+types:
+  Plate:
+    domain: object
+processes:
+  main:
+    kind: atomic
+    inputs:
+      compartments: { type: Int, phase: data }
+    outputs:
+      compartment_map: { type: Int, phase: data }
+entry: main

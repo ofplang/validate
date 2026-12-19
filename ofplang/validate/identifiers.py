@@ -38,6 +38,7 @@ RESERVED_NAMES = frozenset(
         "scheduling", "policies", "during", "object", "from", "to", "kind",
         "process", "phase", "type", "value", "script", "contracts", "requires",
         "ensures", "behavior", "exhausted", "units",
+        "compartments", "compartment_map",
     }
 )
 
