@@ -38,8 +38,8 @@ from ofplang.validate.diagnostics import Diagnostics
 from ofplang.validate.objects import (
     COMPARTMENT_IDENTITY_MAP,
     OBJECT_IDENTITY_MAP,
-    ProcSig,
     PortSig,
+    ProcSig,
 )
 
 # Private in `objects`, but the one parser for `inputs.X` / `outputs.X` in the
@@ -48,7 +48,7 @@ from ofplang.validate.objects import (
 # grammar for one thing.
 from ofplang.validate.objects import _parse_path as parse_port_path
 from ofplang.validate.shape import check_closed_map
-from ofplang.validate.types import Atom, ArrayT, TypeEnv, TypeExpr, process_type_params
+from ofplang.validate.types import ArrayT, Atom, TypeEnv, TypeExpr, process_type_params
 from ofplang.validate.yamlnode import YMap, YNode, YScalar, YSeq
 
 #: The six kinds (spec 29.4), each an upper bound given by how many compartments
