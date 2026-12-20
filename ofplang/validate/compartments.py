@@ -34,6 +34,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from ofplang.validate import errors
+from ofplang.validate.compartment_kinds import KINDS
 from ofplang.validate.diagnostics import Diagnostics
 from ofplang.validate.objects import (
     COMPARTMENT_IDENTITY_MAP,
@@ -50,12 +51,6 @@ from ofplang.validate.objects import _parse_path as parse_port_path
 from ofplang.validate.shape import check_closed_map
 from ofplang.validate.types import ArrayT, Atom, TypeEnv, TypeExpr, process_type_params
 from ofplang.validate.yamlnode import YMap, YNode, YScalar, YSeq
-
-#: The six kinds (spec 29.4), each an upper bound given by how many compartments
-#: one may draw from and how many one may reach.
-KINDS = frozenset(
-    {"none", "identity", "one_to_one", "one_to_many", "many_to_one", "opaque"}
-)
 
 #: The keys an entry may carry (spec 29.3). `from` and `to` are required; a
 #: `kind` is optional and bounds the entry further.

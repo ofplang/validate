@@ -38,6 +38,7 @@ dev = ["pytest>=7.0", "ruff>=0.16", "mypy>=1.11", "types-PyYAML"]
 # Standalone command; the umbrella `ofp` CLI (separate repo) exposes this as
 # `ofp validate`.
 ofp-validate = "ofplang.validate.cli:main"
+ofp-provenance = "ofplang.validate.provenance_cli:main"
 
 # Version is derived from git tags (e.g. `v0.1.0`) by setuptools-scm; there is no
 # static version in this file.
