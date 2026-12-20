@@ -707,6 +707,78 @@ def test_a_question_asked_backwards_is_reported_rather_than_answered() -> None:
     assert answer is not None and answer.out_of_order
 
 
+def _two_branches() -> dict:
+    """Two nodes neither of which reads the other, and a third after one."""
+    return _doc(
+        {
+            "step": _moves("src", "dest", "identity"),
+            "run": {
+                "kind": "composite",
+                "inputs": {"p": _port(), "q": _port()},
+                "outputs": {"p": _port(), "q": _port()},
+                "body": {
+                    "nodes": [
+                        {"id": "A", "process": "step", "state": {"src": {"from": "inputs.p"}}},
+                        {"id": "B", "process": "step", "state": {"src": {"from": "inputs.q"}}},
+                        {"id": "C", "process": "step", "state": {"src": {"from": "A.dest"}}},
+                    ],
+                    "returns": {"p": {"from": "C.dest"}, "q": {"from": "B.dest"}},
+                },
+            },
+        },
+        "run",
+    )
+
+
+@pytest.mark.parametrize("first,second", [("A", "B"), ("B", "A")])
+def test_two_independent_branches_have_no_earlier_and_no_later(
+    first: str, second: str
+) -> None:
+    """The body's order is partial. Neither node reaches the other, so `none`
+    is the answer both ways round -- and it is a statement, not a refusal:
+    nothing connects them, so no content crosses.
+
+    Comparing positions in a linearisation instead would call one of the two
+    the earlier and report the other question as backwards, which makes the
+    same pair of ports answer differently depending on which way it is asked.
+    """
+    answer = _ask(
+        _two_branches(),
+        Endpoint(first, "outputs", "dest"),
+        Endpoint(second, "outputs", "dest"),
+    )
+    assert answer is not None
+    assert answer.kind == "none" and not answer.out_of_order
+
+
+def test_a_node_that_does_reach_the_other_is_still_ordered() -> None:
+    """C reads A, so the pair has a reading one way and is backwards the other."""
+    doc = _two_branches()
+    forward = _ask(doc, Endpoint("A", "outputs", "dest"), Endpoint("C", "outputs", "dest"))
+    backward = _ask(doc, Endpoint("C", "outputs", "dest"), Endpoint("A", "outputs", "dest"))
+    assert forward is not None and forward.kind == "identity"
+    assert backward is not None and backward.out_of_order
+
+
+def test_a_nodes_own_output_is_after_its_own_input() -> None:
+    """A node input resolves to the value bound to it, which is earlier."""
+    answer = _ask(
+        _two_branches(), Endpoint("A", "outputs", "dest"), Endpoint("A", "inputs", "src")
+    )
+    assert answer is not None and answer.out_of_order
+
+
+def test_structural_order_does_not_depend_on_what_crosses() -> None:
+    """A node's output is after its input even where nothing crosses between
+    them. Which of two ports is the earlier is not a question about content."""
+    answer = _ask(
+        _chain("none", "identity"),
+        Endpoint("N1", "outputs", "dest"),
+        Endpoint("N0", "inputs", "src"),
+    )
+    assert answer is not None and answer.out_of_order
+
+
 def test_a_port_the_process_does_not_have_is_not_an_answer() -> None:
     answer = _ask(
         _chain("identity"), Endpoint(None, "inputs", "nope"), Endpoint(None, "outputs", "plate")

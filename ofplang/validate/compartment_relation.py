@@ -433,6 +433,33 @@ def walk_body(
     return walk
 
 
+def reaches(
+    body: YMap, node_relations: dict[str, Relation], start: Value
+) -> set[Value]:
+    """Every body value structurally after `start`, whatever crosses to it.
+
+    Structure, not content: a node's output comes after what its inputs are
+    bound to even where the node relates the two by `none`. That is the whole
+    point of separating this from the walk -- `none` is an answer about content,
+    and asking which of two ports is the earlier is not a question about
+    content at all.
+
+    One pass in dependency order, for the same reason the walk takes one: a
+    value is settled once every node before it has been read.
+    """
+    bound = sources(body)
+    seen = {start}
+    for nid in node_order(body):
+        relation = node_relations.get(nid)
+        if relation is None:
+            continue
+        for i, o in relation:
+            source = bound.get((nid, i))
+            if source is not None and source in seen:
+                seen.add((nid, o))
+    return seen
+
+
 def _returns(body: YMap) -> dict[str, Value]:
     out: dict[str, Value] = {}
     section = body.get(RETURNS)
@@ -610,9 +637,15 @@ class Answer:
     """What a question about two ports gets back."""
 
     kind: str
-    #: True where the `to` endpoint is not after the `from` one. The pair then
-    #: has no reading, and `none` would be indistinguishable from "no content
-    #: crosses", which is a different statement.
+    #: True where the body runs the other way: `from` is reachable from `to`,
+    #: so the question was asked backwards. The pair then has no reading, and
+    #: `none` would be indistinguishable from "no content crosses", which is a
+    #: different statement.
+    #:
+    #: Two ports neither of which reaches the other are *not* this. Nothing
+    #: connects them in either direction, and `none` says exactly that -- the
+    #: body's order is a partial one, and two independent branches have no
+    #: earlier and no later between them.
     out_of_order: bool = False
     #: Every body value the seed reaches, in the body's order, with the kind it
     #: arrives there by. One of them is the value asked about; the rest are
@@ -634,7 +667,8 @@ def relate(
     """How content at `frm` may reach `to`, read on the body (29.8).
 
     `None` where either endpoint names nothing the body has. Where the two name
-    one value the answer is `identity`: content is where it is.
+    one value the answer is `identity`: content is where it is. Where the body
+    runs the other way the question is reported rather than answered.
     """
     from_value = resolve(body, frm, sig, node_relations)
     to_value = resolve(body, to, sig, node_relations)
@@ -643,11 +677,20 @@ def relate(
     if from_value == to_value:
         return Answer(kinds.IDENTITY)
 
+    # Which of the two is the earlier is decided by reachability, not by a
+    # position in some linear order: the body's order is partial, and a
+    # linearisation would call one of two independent branches the earlier and
+    # report the other question as backwards.
+    forward = reaches(body, node_relations, from_value)
+    if to_value not in forward and from_value in reaches(
+        body, node_relations, to_value
+    ):
+        return Answer(kinds.NONE, out_of_order=True)
+    # Where neither reaches the other the walk answers `none`, and that is a
+    # statement: no content crosses, because nothing connects them.
+
     seed = str(frm)
     walk = walk_body(body, node_relations, {from_value: seed})
-    if _position(walk, to_value) < _position(walk, from_value):
-        return Answer(kinds.NONE, out_of_order=True)
-
     reached = sorted(
         (
             (value, by[seed])
