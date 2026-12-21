@@ -240,6 +240,18 @@ def test_an_invalid_document_exits_one(broken: str, capsys) -> None:
     assert "did not validate" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("sub", ["content", "object"])
+def test_a_missing_file_is_a_usage_error(sub: str, tmp_path: Path, capsys) -> None:
+    # Not an invalid document: a path that is not there is the caller's
+    # mistake, and both subcommands say so the way `ofp-validate` does.
+    # Reading it as `unreadable_import` would exit 1 and blame the document.
+    gone = str(tmp_path / "no-such-file.yaml")
+    assert main([sub, gone, "--from", "inputs.a", "--to", "outputs.b"]) == EXIT_USAGE
+    err = capsys.readouterr().err
+    assert "no such file" in err
+    assert "did not validate" not in err
+
+
 def test_an_unparsable_endpoint_is_a_usage_error(document: str, capsys) -> None:
     assert main(["content", document, "--from", "plate", "--to", "outputs.tube"]) == EXIT_USAGE
     assert "inputs|outputs" in capsys.readouterr().err

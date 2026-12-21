@@ -30,6 +30,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from pathlib import Path
 
 from ofplang.validate import compartment_relation as relation
 from ofplang.validate import object_trace
@@ -483,6 +484,14 @@ def _object(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
+
+    # Pre-check the input the way `ofp-validate` does. Without this the reader
+    # is handed a path that is not there, reports `unreadable_import` and exits
+    # 1 -- which reads as "the document is wrong" about a file that does not
+    # exist. A missing or mistyped path is the caller's mistake: exit 2.
+    if not Path(args.path).is_file():
+        return _fail(f"cannot open {args.path!r}: no such file")
+
     return _object(args) if args.command == "object" else _content(args)
 
 
