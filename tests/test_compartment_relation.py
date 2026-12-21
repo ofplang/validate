@@ -823,3 +823,163 @@ def test_an_invalid_document_derives_nothing() -> None:
     like an answer."""
     derived = derive({"spec_version": "0.6", "processes": {}})
     assert not derived.ok and derived.relations == {}
+
+
+# --- content that goes out and comes back (spec 29.5, 29.8) ------------------
+
+
+def _one_way(src: str, dst: str) -> dict:
+    """Two carriers; content moves from one into the other and not back."""
+    return {
+        "kind": "atomic",
+        "inputs": {"p": _port(), "q": _port()},
+        "outputs": {"p": _port(), "q": _port()},
+        "objects": {"map": {"outputs.p": "inputs.p", "outputs.q": "inputs.q"}},
+        "compartment_map": [
+            {"from": f"inputs.{src}", "to": f"outputs.{dst}", "kind": "one_to_one"},
+            {"from": f"inputs.{dst}", "to": f"outputs.{src}", "kind": "none"},
+        ],
+    }
+
+
+def test_content_may_leave_a_carrier_and_come_back_to_it() -> None:
+    """A body is a DAG -- `node_dependency_cycle` sees to that -- but a *carrier*
+    is not a value, and nothing stops content leaving one and returning.
+
+    Here `p` pours into `q` at one node and `q` pours into `p` at the next. The
+    (p, p) pair then has two routes, the one that stayed and the one that went
+    round, and 29.5 merges them: `identity` added to `one_to_one` is `opaque`.
+    Which is the truth -- a well of the plate that comes out may hold what two
+    wells of the plate that went in held.
+    """
+    doc = _doc(
+        {
+            "pq": _one_way("p", "q"),
+            "qp": _one_way("q", "p"),
+            "run": {
+                "kind": "composite",
+                "inputs": {"p": _port(), "q": _port()},
+                "outputs": {"p": _port(), "q": _port()},
+                "body": {
+                    "nodes": [
+                        {
+                            "id": "N1",
+                            "process": "pq",
+                            "state": {"p": {"from": "inputs.p"}, "q": {"from": "inputs.q"}},
+                        },
+                        {
+                            "id": "N2",
+                            "process": "qp",
+                            "state": {"p": {"from": "N1.p"}, "q": {"from": "N1.q"}},
+                        },
+                    ],
+                    "returns": {"p": {"from": "N2.p"}, "q": {"from": "N2.q"}},
+                },
+            },
+        },
+        "run",
+    )
+    relation = _relations(doc)["run"]
+    assert relation[("p", "p")] == "opaque"
+    assert relation[("p", "q")] == "one_to_one"
+    assert relation[("q", "p")] == "one_to_one"
+
+
+def _cycling(extra: list[dict], carries: tuple[str, ...] = ("p", "q")) -> dict:
+    """A `fold` whose two carries pour into each other every invocation."""
+    ports = {"plate": _port(), **{c: _port() for c in carries}}
+    entries = [
+        {"from": "inputs.p", "to": "outputs.q", "kind": "one_to_one"},
+        {"from": "inputs.q", "to": "outputs.p", "kind": "one_to_one"},
+        *extra,
+    ]
+    written = {(e["from"], e["to"]) for e in entries}
+    for i in ports:
+        for o in ports:
+            if i != o and (f"inputs.{i}", f"outputs.{o}") not in written:
+                entries.append({"from": f"inputs.{i}", "to": f"outputs.{o}", "kind": "none"})
+    return _doc(
+        {
+            "round": {
+                "kind": "atomic",
+                "inputs": ports,
+                "outputs": dict(ports),
+                "objects": {"map": {f"outputs.{n}": f"inputs.{n}" for n in ports}},
+                "compartment_map": entries,
+            },
+            "run": {
+                "kind": "composite",
+                "inputs": {
+                    "plates": {"type": "Array<Plate96>", "phase": "data"},
+                    **{c: _port() for c in carries},
+                },
+                "outputs": {
+                    "plates": {"type": "Array<Plate96>", "phase": "data"},
+                    **{c: _port() for c in carries},
+                },
+                "body": {
+                    "nodes": [
+                        {
+                            "id": "F",
+                            "kind": "fold",
+                            "process": "round",
+                            "carry": {c: {"from": f"inputs.{c}"} for c in carries},
+                            "each": {"plate": {"from": "inputs.plates"}},
+                            "outputs": {
+                                "plate": {"mode": "collect"},
+                                **{c: {"mode": "carry"} for c in carries},
+                            },
+                        }
+                    ],
+                    "returns": {
+                        "plates": {"from": "F.plate"},
+                        **{c: {"from": f"F.{c}"} for c in carries},
+                    },
+                },
+            },
+        },
+        "run",
+        features=["node_fold"],
+    )
+
+
+def test_a_round_trip_between_two_carries_saturates_every_pair_it_touches() -> None:
+    """The one place a genuine cycle lives: a carry outlives an invocation, so
+    over L rounds content crosses and crosses back without bound.
+
+    Nothing special computes this. An edge between two *distinct* carry ports
+    already saturates both bounds (29.8), so it is `opaque` or `none` before
+    any cycle is considered, and a round trip needs two distinct carries -- a
+    carry's edge to *itself* is the one thread, not a second route. So the
+    moment a path closes a cycle it is at the top of the lattice already, and
+    no bound can be left standing by a loop.
+    """
+    relation = _node_relation(
+        _cycling([{"from": "inputs.p", "to": "outputs.plate", "kind": "one_to_one"}]),
+        "run",
+        "F",
+    )
+    for pair in (("p", "p"), ("q", "q"), ("p", "q"), ("q", "p")):
+        assert relation[pair] == "opaque", pair
+
+
+def test_a_carry_on_a_cycle_cannot_hand_a_tight_bound_to_a_collect() -> None:
+    """`p` pours into the collect output by `one_to_one`, which saturated alone
+    would read `one_to_many`. But `p` sits on a cycle with `q`, so what is in
+    `p` at a later round is not what went in, and the pair is `opaque`."""
+    relation = _node_relation(
+        _cycling([{"from": "inputs.p", "to": "outputs.plate", "kind": "one_to_one"}]),
+        "run",
+        "F",
+    )
+    assert relation[("p", "plate")] == "opaque"
+
+
+def test_an_each_port_feeding_a_carry_on_a_cycle_is_opaque_too() -> None:
+    """The same from the other side: content enters the cycle and is lost in it."""
+    relation = _node_relation(
+        _cycling([{"from": "inputs.plate", "to": "outputs.p", "kind": "one_to_one"}]),
+        "run",
+        "F",
+    )
+    assert relation[("plate", "p")] == "opaque"
