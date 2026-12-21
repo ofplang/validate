@@ -52,20 +52,13 @@ from ofplang.validate.objects import _arm_process as arm_process
 from ofplang.validate.objects import _dependency_order as dependency_order
 from ofplang.validate.objects import _output_mode as output_mode
 from ofplang.validate.objects import _text_of as text_of
+from ofplang.validate.provenance import INPUTS, Endpoint, Value
+from ofplang.validate.skeleton import returned, sources
 from ofplang.validate.yamlnode import YMap, YNode, YScalar, YSeq
 
 #: A process's relation: (input port, output port) -> kind. Only Object-bearing
 #: ports appear, since a Pure Data port has no compartments (29.2).
 Relation = dict[tuple[str, str], str]
-
-#: What a body reference names a composite input port by, and where a `returns`
-#: entry sends a value. Neither can collide with a node id (11).
-INPUTS = "inputs"
-RETURNS = "returns"
-
-#: A body value: the node that produced it and the port it left by, or
-#: (`inputs`, port) for one the composite was given.
-Value = tuple[str, str]
 
 
 def _object_ports(sig: ProcSig) -> tuple[list[str], list[str]]:
@@ -298,38 +291,6 @@ def node_relation(
     return dict(inner)
 
 
-def sources(body: YMap) -> dict[tuple[str, str], Value]:
-    """Where each node input port gets its value: (node, port) -> value.
-
-    The inverse of `skeleton._consumers`, and a function for the same reason a
-    binding names exactly one source (11).
-    """
-    out: dict[tuple[str, str], Value] = {}
-    nodes = body.get("nodes")
-    if not isinstance(nodes, YSeq):
-        return out
-    for item in nodes.items:
-        if not isinstance(item, YMap):
-            continue
-        nid = item.get("id")
-        if not isinstance(nid, YScalar):
-            continue
-        for section in ("state", "bind", "carry", "args", "each"):
-            bound = item.get(section)
-            if not isinstance(bound, YMap):
-                continue
-            for port in bound.keys():
-                entry = bound.get(port)
-                if not isinstance(entry, YMap):
-                    continue
-                frm = entry.get("from")
-                if isinstance(frm, YScalar):
-                    parts = frm.text.split(".")
-                    if len(parts) == 2:
-                        out[(nid.text, port)] = (parts[0], parts[1])
-    return out
-
-
 def node_order(body: YMap) -> list[str]:
     """The body's node ids, each after every node it reads a value from.
 
@@ -460,23 +421,6 @@ def reaches(
     return seen
 
 
-def _returns(body: YMap) -> dict[str, Value]:
-    out: dict[str, Value] = {}
-    section = body.get(RETURNS)
-    if not isinstance(section, YMap):
-        return out
-    for name in section.keys():
-        entry = section.get(name)
-        if not isinstance(entry, YMap):
-            continue
-        frm = entry.get("from")
-        if isinstance(frm, YScalar):
-            parts = frm.text.split(".")
-            if len(parts) == 2:
-                out[name] = (parts[0], parts[1])
-    return out
-
-
 def composite_relation(
     body: YMap, sig: ProcSig, node_relations: dict[str, Relation]
 ) -> Relation:
@@ -490,11 +434,11 @@ def composite_relation(
     object_inputs, object_outputs = _object_ports(sig)
     seeds = {(INPUTS, name): name for name in object_inputs}
     walk = walk_body(body, node_relations, seeds)
-    returned = _returns(body)
+    outward = returned(body)
 
     out: Relation = {}
     for o in object_outputs:
-        value = returned.get(o)
+        value = outward.get(o)
         arriving = walk.at(value) if value is not None else {}
         for i in object_inputs:
             out[(i, o)] = arriving.get(i, kinds.NONE)
@@ -562,34 +506,6 @@ def _node_of(body: YMap, nid: str) -> YMap | None:
     return None
 
 
-@dataclass(frozen=True)
-class Endpoint:
-    """A port named in a question: `[<node>.]inputs|outputs.<port>`.
-
-    29.3 gives a *declaration* one input port and one output port, because an
-    atomic process has no interior in which one thing is earlier than another. A
-    question has a body to be earlier in, so it takes any two ports and the
-    dependency order decides which is which (29.8).
-    """
-
-    node: str | None
-    side: str
-    port: str
-
-    def __str__(self) -> str:
-        return ".".join(part for part in (self.node, self.side, self.port) if part)
-
-
-def parse_endpoint(text: str) -> Endpoint | None:
-    """Read `inputs.plate`, `P1.outputs.tube`; `None` for anything else."""
-    parts = text.split(".")
-    if len(parts) == 2 and parts[0] in (INPUTS, "outputs"):
-        return Endpoint(None, parts[0], parts[1])
-    if len(parts) == 3 and parts[1] in (INPUTS, "outputs"):
-        return Endpoint(parts[0], parts[1], parts[2])
-    return None
-
-
 def resolve(
     body: YMap,
     endpoint: Endpoint,
@@ -612,7 +528,7 @@ def resolve(
             if port is None or not port.object_bearing:
                 return None
             return (INPUTS, endpoint.port)
-        return _returns(body).get(endpoint.port)
+        return returned(body).get(endpoint.port)
 
     relation = (node_relations or {}).get(endpoint.node)
     if relation is None:

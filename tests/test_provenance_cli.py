@@ -86,6 +86,53 @@ processes:
 entry: qc
 """
 
+REPLACING = """\
+spec_version: "0.6"
+
+features:
+  - compartments
+
+types:
+  Plate96:
+    domain: object
+    compartments: {}
+
+processes:
+
+  repack:
+    kind: atomic
+    description: |
+      Pours each well into the well that answers to it on a fresh plate and
+      discards the old one. The content keeps its compartment; the carrier does
+      not keep its identity (13.2).
+    inputs:
+      src: { type: Plate96, phase: data }
+    outputs:
+      dest: { type: Plate96, phase: data }
+    objects:
+      consume: [inputs.src]
+      create:  [outputs.dest]
+    compartment_map:
+      - { from: inputs.src, to: outputs.dest, kind: identity }
+
+  stage:
+    kind: composite
+    inputs:
+      plate: { type: Plate96, phase: data }
+    outputs:
+      plate: { type: Plate96, phase: data }
+    body:
+      nodes:
+        - id: Fresh
+          process: repack
+          state:
+            src: { from: inputs.plate }
+      returns:
+        plate: { from: Fresh.dest }
+
+entry: stage
+"""
+
 INVALID = 'spec_version: "0.6"\nprocesses: {}\n'
 
 
@@ -93,6 +140,13 @@ INVALID = 'spec_version: "0.6"\nprocesses: {}\n'
 def document(tmp_path: Path) -> str:
     path = tmp_path / "qc.workflow.yaml"
     path.write_text(DOCUMENT, encoding="utf-8")
+    return str(path)
+
+
+@pytest.fixture
+def replacing(tmp_path: Path) -> str:
+    path = tmp_path / "stage.workflow.yaml"
+    path.write_text(REPLACING, encoding="utf-8")
     return str(path)
 
 
@@ -232,3 +286,75 @@ def test_version_reports_both_the_package_and_the_specification(capsys) -> None:
     out = capsys.readouterr().out
     assert out.startswith("ofp-provenance ")
     assert f"(specification {SPEC_VERSION})" in out
+
+
+# --- the object subcommand ---------------------------------------------------
+
+
+def test_at_prints_the_chain_with_both_ends_named(document: str, capsys) -> None:
+    assert main(["object", document, "--at", "inputs.plate"]) == EXIT_OK
+    out = capsys.readouterr().out
+    assert "entered the process as inputs.plate" in out
+    assert "leaves the process as outputs.plate" in out
+    assert ">> inputs.plate" in out
+
+
+def test_a_consumed_object_says_where_its_life_ends(document: str, capsys) -> None:
+    assert main(["object", document, "--at", "inputs.tube"]) == EXIT_OK
+    out = capsys.readouterr().out
+    assert "leaves the process as outputs.tube" in out
+
+
+def test_a_created_object_says_where_it_began(replacing: str, capsys) -> None:
+    assert main(["object", replacing, "--at", "Fresh.outputs.dest"]) == EXIT_OK
+    out = capsys.readouterr().out
+    assert "created by Fresh" in out
+
+
+def test_from_and_to_say_whether_one_object_is_held(document: str, capsys) -> None:
+    argv = ["object", document, "--from", "inputs.plate", "--to", "Close.outputs.plate"]
+    assert main(argv) == EXIT_OK
+    assert capsys.readouterr().out.splitlines()[0] == "identity"
+
+
+def test_consume_and_create_are_two_objects(replacing: str, capsys) -> None:
+    """And the same pair is `identity` to the content subcommand. Both are
+    right, which is why they share a command."""
+    argv = ["object", replacing, "--from", "inputs.plate", "--to", "outputs.plate"]
+    assert main(argv) == EXIT_OK
+    assert "different objects" in capsys.readouterr().out
+
+    argv = ["content", replacing, "--from", "inputs.plate", "--to", "outputs.plate"]
+    assert main(argv) == EXIT_OK
+    assert capsys.readouterr().out.strip() == "identity"
+
+
+def test_object_json_is_structured(replacing: str, capsys) -> None:
+    assert (
+        main(["object", replacing, "--at", "Fresh.outputs.dest", "--format", "json"])
+        == EXIT_OK
+    )
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["origin"]["ending"] == "created"
+    assert payload["fate"]["ending"] == "returns"
+
+
+def test_an_atomic_process_is_read_as_its_one_row(replacing: str, capsys) -> None:
+    argv = ["object", replacing, "--process", "repack", "--at", "outputs.dest"]
+    assert main(argv) == EXIT_OK
+    assert capsys.readouterr().out.strip() == "created"
+
+
+def test_object_needs_at_or_both_endpoints(document: str, capsys) -> None:
+    assert main(["object", document]) == EXIT_USAGE
+    assert "--at" in capsys.readouterr().err
+
+
+def test_object_rejects_an_unparsable_endpoint(document: str, capsys) -> None:
+    assert main(["object", document, "--at", "plate"]) == EXIT_USAGE
+    assert "inputs|outputs" in capsys.readouterr().err
+
+
+def test_object_on_an_invalid_document_exits_one(broken: str, capsys) -> None:
+    assert main(["object", broken, "--at", "inputs.plate"]) == EXIT_INVALID
+    assert "did not validate" in capsys.readouterr().err

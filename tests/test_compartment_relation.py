@@ -23,13 +23,12 @@ import pytest
 
 from ofplang.validate import compartment_kinds as kinds
 from ofplang.validate.compartment_relation import (
-    Endpoint,
     body_node_relations,
     derive,
     pairs_touching,
-    parse_endpoint,
     relate,
 )
+from ofplang.validate.provenance import Endpoint, parse_endpoint
 
 ALL = sorted(kinds.KINDS)
 

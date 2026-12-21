@@ -43,9 +43,15 @@ _RETURNS = "returns"
 # Every section in which a node binding may name a body value (spec 11).
 _BINDING_SECTIONS = ("state", "bind", "carry", "args", "each")
 
-# How following one Object through a body can end, other than at the boundary.
-CONSUMED = "consumed"
-UNRESOLVED = "unresolved"
+# How following one Object through a body can end (12.4.5, 13.1). The chain is
+# a chain in both directions -- `phi` is a partial injection (12.4.1) and every
+# body value is referred to exactly once (12.2) -- so a walk ends at one of
+# these and at nothing else.
+RETURNS = _RETURNS  # forward: it leaves the composite as this output
+CONSUMED = "consumed"  # forward: a node consumes it, and its life ends there
+CREATED = "created"  # backward: a node creates it, and its life begins there
+INPUTS = _INPUTS  # backward: it entered as this composite input
+UNRESOLVED = "unresolved"  # neither: an unbound value, or a name that is gone
 
 
 def compose_kind(outer: str, inner: str) -> str:
@@ -161,6 +167,175 @@ def _consumers(body: YMap) -> dict[tuple[str, str], tuple[str, str]]:
     return out
 
 
+def sources(body: YMap) -> dict[tuple[str, str], tuple[str, str]]:
+    """Where each node input port gets its value: (node, port) -> value.
+
+    The inverse of :func:`_consumers`, and a function for the same reason a
+    binding names exactly one source (11). `_consumers` is what a forward walk
+    reads; this is what a backward one reads, and what tells a reader of a
+    compartment relation which value a node's input port stands for.
+    """
+    out: dict[tuple[str, str], tuple[str, str]] = {}
+    nodes = body.get("nodes")
+    if not isinstance(nodes, YSeq):
+        return out
+    for item in nodes.items:
+        if not isinstance(item, YMap):
+            continue
+        nid = item.get("id")
+        if not isinstance(nid, YScalar):
+            continue
+        for section in _BINDING_SECTIONS:
+            bound = item.get(section)
+            if not isinstance(bound, YMap):
+                continue
+            for port in bound.keys():
+                entry = bound.get(port)
+                if not isinstance(entry, YMap):
+                    continue
+                frm = entry.get("from")
+                if isinstance(frm, YScalar):
+                    parts = frm.text.split(".")
+                    if len(parts) == 2:
+                        out[(nid.text, port)] = (parts[0], parts[1])
+    return out
+
+
+def returned(body: YMap) -> dict[str, tuple[str, str]]:
+    """What each of a composite's output ports is bound to: name -> value."""
+    out: dict[str, tuple[str, str]] = {}
+    section = body.get(_RETURNS)
+    if not isinstance(section, YMap):
+        return out
+    for name in section.keys():
+        entry = section.get(name)
+        if not isinstance(entry, YMap):
+            continue
+        frm = entry.get("from")
+        if isinstance(frm, YScalar):
+            parts = frm.text.split(".")
+            if len(parts) == 2:
+                out[name] = (parts[0], parts[1])
+    return out
+
+
+@dataclass(frozen=True)
+class Step:
+    """One node an Object passes through, entering and leaving by a port."""
+
+    node: str
+    into: str
+    out_of: str
+    kind: str
+
+
+@dataclass(frozen=True)
+class Trail:
+    """One Object followed through a body, and how the chain ends.
+
+    The steps always read in the body's own order, whichever direction the walk
+    ran in. `kind` is the correspondence accumulated over them: `identity`
+    until a step regroups a collection, and `order_preserving` from there on
+    (12.4.2).
+    """
+
+    steps: tuple[Step, ...] = ()
+    kind: str = IDENTITY
+    ending: str = UNRESOLVED
+    #: The boundary port where the ending is `returns` or `inputs`, and the
+    #: node where it is `consumed` or `created`.
+    at: str | None = None
+    #: The creation point (12.4.3), where the ending is `created`.
+    creation_point: str | None = None
+
+
+def follow(
+    consumers: dict[tuple[str, str], tuple[str, str]],
+    node_skeletons: dict[str, Skeleton],
+    start: tuple[str, str],
+) -> Trail:
+    """Follow one Object forward from a body value to wherever it ends.
+
+    Linearity gives each value exactly one use (12.2), so there is one chain
+    and no choice to make along it. A node carries the Object by its `phi`; a
+    node that consumes it ends it, and `13.2` is why nothing continues past
+    that even where the same node creates a replacement -- consuming and
+    creating sit outside `phi` by construction (12.4.1), so the chain has
+    nowhere to go.
+    """
+    steps: list[Step] = []
+    kind = IDENTITY
+    cur, seen = start, set()
+    while cur not in seen:
+        seen.add(cur)
+        dest = consumers.get(cur)
+        if dest is None:
+            return Trail(tuple(steps), kind)  # nothing uses it
+        owner, port = dest
+        if owner == _RETURNS:
+            return Trail(tuple(steps), kind, RETURNS, port)
+        target = node_skeletons.get(owner)
+        if target is None:
+            return Trail(tuple(steps), kind)
+        if port in target.consumed:
+            return Trail(tuple(steps), kind, CONSUMED, owner)
+        step = target.phi.get(port)
+        if step is None:
+            return Trail(tuple(steps), kind)
+        out_port, step_kind = step
+        steps.append(Step(owner, port, out_port, step_kind))
+        kind = compose_kind(kind, step_kind)
+        cur = (owner, out_port)
+    return Trail(tuple(steps), kind)  # a cycle: not reachable in a valid body
+
+
+def back(
+    bound: dict[tuple[str, str], tuple[str, str]],
+    node_skeletons: dict[str, Skeleton],
+    start: tuple[str, str],
+) -> Trail:
+    """Follow one Object backward from a body value to where it began.
+
+    Backwards is a chain too, and for two reasons together: `phi` is injective,
+    so at most one of a node's inputs reaches a given output (12.4.1), and an
+    Object-bearing input port has indegree one, so that input has one source
+    (12.2). This is where the Object layer parts company with the compartment
+    one, which cannot be walked backwards at all.
+
+    `bound` is :func:`sources`.
+    """
+    steps: list[Step] = []
+    kind = IDENTITY
+    cur, seen = start, set()
+    while cur not in seen:
+        seen.add(cur)
+        owner, port = cur
+        if owner == _INPUTS:
+            return Trail(tuple(reversed(steps)), kind, INPUTS, port)
+        target = node_skeletons.get(owner)
+        if target is None:
+            return Trail(tuple(reversed(steps)), kind)
+        if port in target.created:
+            return Trail(
+                tuple(reversed(steps)),
+                kind,
+                CREATED,
+                owner,
+                target.created[port] or owner,
+            )
+        came = [(i, k) for i, (o, k) in target.phi.items() if o == port]
+        if len(came) != 1:
+            return Trail(tuple(reversed(steps)), kind)
+        into, step_kind = came[0]
+        steps.append(Step(owner, into, port, step_kind))
+        kind = compose_kind(kind, step_kind)
+        source = bound.get((owner, into))
+        if source is None:
+            return Trail(tuple(reversed(steps)), kind)
+        cur = source
+    return Trail(tuple(reversed(steps)), kind)
+
+
 def compose_body(
     body: YMap,
     object_inputs: list[str],
@@ -183,48 +358,17 @@ def compose_body(
     consumed: set[str] = set()
     created: dict[str, str | None] = {}
 
-    def walk(start: tuple[str, str]) -> tuple[str, str] | str:
-        """Follow one Object from a body source to wherever it ends.
-
-        Returns the `returns` name it reaches with the accumulated
-        correspondence kind, `CONSUMED` where a node consumes it, or UNRESOLVED
-        where the chain stops without either -- an unbound value, or one whose
-        node the caller could not resolve. Those three endings are what decide
-        whether the slot joins `phi`, `consumed`, or nothing at all.
-        """
-        cur, seen, kind = start, set(), IDENTITY
-        while cur not in seen:
-            seen.add(cur)
-            dest = consumers.get(cur)
-            if dest is None:
-                return UNRESOLVED  # nothing uses it: an unused Object value
-            owner, port = dest
-            if owner == _RETURNS:
-                return (port, kind)
-            target = node_skeletons.get(owner)
-            if target is None:
-                return UNRESOLVED
-            if port in target.consumed:
-                return CONSUMED
-            step = target.phi.get(port)
-            if step is None:
-                return UNRESOLVED
-            out_port, step_kind = step
-            kind = compose_kind(kind, step_kind)
-            cur = (owner, out_port)
-        return UNRESOLVED  # a cycle: not reachable in a well-formed body
-
     for name in object_inputs:
-        ending = walk((_INPUTS, name))
-        if ending == CONSUMED:
+        trail = follow(consumers, node_skeletons, (_INPUTS, name))
+        if trail.ending == CONSUMED:
             consumed.add(name)
-        elif isinstance(ending, tuple):
-            phi[name] = ending
+        elif trail.ending == RETURNS and trail.at is not None:
+            phi[name] = (trail.at, trail.kind)
 
     for nid, sk in node_skeletons.items():
         for out_port, point in sk.created.items():
-            ending = walk((nid, out_port))
-            if isinstance(ending, tuple):
-                created[ending[0]] = point or nid
+            trail = follow(consumers, node_skeletons, (nid, out_port))
+            if trail.ending == RETURNS and trail.at is not None:
+                created[trail.at] = point or nid
 
     return Skeleton(phi=phi, consumed=frozenset(consumed), created=created)
