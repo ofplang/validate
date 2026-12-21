@@ -364,14 +364,9 @@ COMPARTMENTS_ON_NON_ATOMIC = "compartments_on_non_atomic"
 #: check 8).
 COMPARTMENT_MARKER_DISAGREES = "compartment_marker_disagrees"
 
-#: Advisory (spec 29.4): a `kind` other than `none` written between two ports
-#: that each have exactly one compartment says no more than any other of the
-#: five, since they all coincide there. Hygiene, not soundness.
-COMPARTMENT_KIND_VACUOUS = "compartment_kind_vacuous"
-
 #: Advisory codes. A warning never makes a document invalid.
 WARNING_CODES: frozenset[str] = frozenset(
-    {ARRAY_OUTPUT_LENGTH_NOT_DERIVABLE, COMPARTMENT_KIND_VACUOUS}
+    {ARRAY_OUTPUT_LENGTH_NOT_DERIVABLE}
 )
 
 

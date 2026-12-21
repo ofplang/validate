@@ -39,7 +39,6 @@ from ofplang.validate.diagnostics import Diagnostics
 from ofplang.validate.objects import (
     COMPARTMENT_IDENTITY_MAP,
     OBJECT_IDENTITY_MAP,
-    PortSig,
     ProcSig,
 )
 
@@ -88,26 +87,6 @@ def _mentions_param(expr: TypeExpr | None, params: set[str]) -> bool:
     if isinstance(expr, ArrayT):
         return _mentions_param(expr.elem, params)
     return isinstance(expr, Atom) and expr.name in params
-
-
-def _single_compartment(
-    port: PortSig, compartmented: set[str], params: set[str]
-) -> bool:
-    """Whether the port has exactly one compartment (spec 29.1, 29.2).
-
-    True only for a bare Object atom whose type declares no `compartments`: such
-    a type has one, and one slot of it contributes one to the port. An Array
-    port is a family of slots and so a family of compartments however its
-    element type is declared, which is why the element is not looked through.
-
-    A type parameter is not one, whatever it is named: a definition has no
-    resolved type for it, and the invocation may give it a type that declares
-    compartments. Deferred for the same reason check 5 is.
-    """
-    expr = port.type_expr
-    if not isinstance(expr, Atom) or expr.name in params:
-        return False
-    return expr.name not in compartmented
 
 
 def _same_carrier_pairs(proc: YMap, sig: ProcSig) -> set[tuple[str, str]]:
@@ -256,12 +235,11 @@ def _parse_entries(
     return out
 
 
-def _check_types(doc: YMap, diags: Diagnostics) -> set[str]:
-    """Checks 1 and 2, and collect the types that declare compartments."""
-    compartmented: set[str] = set()
+def _check_types(doc: YMap, diags: Diagnostics) -> None:
+    """Checks 1 and 2."""
     types = doc.get("types")
     if not isinstance(types, YMap):
-        return compartmented
+        return
     for tname in types.keys():
         decl = types.get(tname)
         if not isinstance(decl, YMap):
@@ -289,16 +267,12 @@ def _check_types(doc: YMap, diags: Diagnostics) -> set[str]:
                 path,
                 at=section,
             )
-        if is_object:
-            compartmented.add(tname)
-    return compartmented
 
 
 def _check_process(
     pname: str,
     proc: YMap,
     sig: ProcSig,
-    compartmented: set[str],
     diags: Diagnostics,
     mode: str,
 ) -> None:
@@ -364,21 +338,10 @@ def _check_process(
                     at=entry.node,
                 )
 
-        # Advisory (29.4). Where both ports have one compartment the five kinds
-        # other than `none` coincide, so writing one of them says nothing.
-        if (
-            entry.kind is not None
-            and entry.kind != "none"
-            and _single_compartment(src, compartmented, params)
-            and _single_compartment(dst, compartmented, params)
-        ):
-            diags.warning(
-                errors.COMPARTMENT_KIND_VACUOUS,
-                f"{entry.kind} says no more than any other kind but none here: both "
-                "ports have exactly one compartment, where the five coincide (29.4)",
-                path,
-                at=entry.node,
-            )
+        # No advisory where both ports have one compartment. The five kinds
+        # other than `none` coincide on that pair, but not once a `map` or a
+        # `fold` lifts the process onto Arrays (29.4, 29.8), and whether it is
+        # lifted is a property of the caller, not of this declaration.
 
         # Check 8. The marker states that the map on compartments is the
         # identity: `identity` on one carrier and `none` across two (29.7).
@@ -424,7 +387,7 @@ def check_compartments(
     mode: str,
 ) -> None:
     """Run the declaration checks of spec 29.9."""
-    compartmented = _check_types(doc, diags)
+    _check_types(doc, diags)
 
     processes = doc.get("processes")
     if not isinstance(processes, YMap):
@@ -433,4 +396,4 @@ def check_compartments(
         proc = processes.get(pname)
         sig = sigs.get(pname)
         if isinstance(proc, YMap) and sig is not None:
-            _check_process(pname, proc, sig, compartmented, diags, mode)
+            _check_process(pname, proc, sig, diags, mode)

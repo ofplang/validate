@@ -598,6 +598,67 @@ def test_map_carries_its_targets_relation_unchanged() -> None:
     assert _relations(doc)["run"][("plates", "tubes")] == "many_to_one"
 
 
+@pytest.mark.parametrize(
+    "written,expected",
+    [
+        (None, "opaque"),
+        ("one_to_one", "one_to_one"),
+        ("one_to_many", "one_to_many"),
+        ("many_to_one", "many_to_one"),
+        ("none", "none"),
+    ],
+)
+def test_a_single_compartment_kind_separates_once_a_map_lifts_it(
+    written: str | None, expected: str
+) -> None:
+    """On a tube against a tube the five kinds but `none` coincide (29.4); a
+    `map` carries the kind unchanged onto `Array<Tube>` (29.8), where they do
+    not. The shape of growth_curve: two tube-to-tube transfers, each mapped."""
+    entry = {"from": "inputs.src", "to": "outputs.dest"}
+    if written is not None:
+        entry["kind"] = written
+    transfer = {
+        "kind": "atomic",
+        "inputs": {"src": _port("Tube")},
+        "outputs": {"dest": _port("Tube")},
+        "objects": {"consume": ["inputs.src"], "create": ["outputs.dest"]},
+        "compartment_map": [entry],
+    }
+    doc = _doc(
+        {
+            "transfer": transfer,
+            "run": {
+                "kind": "composite",
+                "inputs": {"tubes": {"type": "Array<Tube>", "phase": "data"}},
+                "outputs": {"tubes": {"type": "Array<Tube>", "phase": "data"}},
+                "body": {
+                    "nodes": [
+                        {
+                            "id": "M1",
+                            "kind": "map",
+                            "process": "transfer",
+                            "each": {"src": {"from": "inputs.tubes"}},
+                        },
+                        {
+                            "id": "M2",
+                            "kind": "map",
+                            "process": "transfer",
+                            "each": {"src": {"from": "M1.dest"}},
+                        },
+                    ],
+                    "returns": {"tubes": {"from": "M2.dest"}},
+                },
+            },
+        },
+        "run",
+        features=["node_map"],
+    )
+    derived = derive(doc)
+    assert derived.ok
+    assert not [d for d in derived.diagnostics if d.severity == "warning"]
+    assert derived.relations["run"][("tubes", "tubes")] == expected
+
+
 def _branched(else_arm: bool) -> dict:
     processes = {
         "rearrange": {

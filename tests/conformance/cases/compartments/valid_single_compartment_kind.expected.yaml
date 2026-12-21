@@ -1,0 +1,9 @@
+outcome: valid
+warnings: []
+notes: >-
+  Neither type declares compartments, so each port has exactly one (29.1) and
+  the five kinds other than `none` coincide on this pair. They do not coincide
+  once a `map` lifts the process onto Arrays (29.4, 29.8), where `one_to_one`
+  bounds what `opaque` would not, and whether the process is lifted is the
+  caller's business, not its declaration's. So the kind is accepted without a
+  warning.
