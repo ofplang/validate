@@ -60,6 +60,9 @@ from ofplang.validate.yamlnode import YMap, YNode, YScalar, YSeq
 #: ports appear, since a Pure Data port has no compartments (29.2).
 Relation = dict[tuple[str, str], str]
 
+#: A body node's Object-bearing ports, as (input names, output names).
+NodePorts = tuple[frozenset[str], frozenset[str]]
+
 
 def _object_ports(sig: ProcSig) -> tuple[list[str], list[str]]:
     """The Object-bearing input and output port names, in declaration order."""
@@ -494,6 +497,44 @@ def body_node_relations(
     return out
 
 
+def _node_sig(node: YMap, sigs: dict[str, ProcSig]) -> ProcSig | None:
+    """The signature whose port names a body node carries.
+
+    A plain node, a `map`, a `fold` and a `do_while` carry their target's names,
+    as a skeleton's ports do; a `branch` carries its arms', which 20 requires to
+    agree, so the `then` arm speaks for both.
+    """
+    if text_of(node.get("kind")) == "branch":
+        name = text_of(arm_process(node, "then"))
+    else:
+        name = text_of(node.get("process"))
+    return sigs.get(name) if name is not None else None
+
+
+def body_node_ports(body: YMap, sigs: dict[str, ProcSig]) -> dict[str, NodePorts]:
+    """Each node of a body, by id, with its Object-bearing ports.
+
+    Read from the signature and not from the node's relation. A relation is
+    keyed by (input, output) pairs, so a node with no Object input -- one that
+    `objects.create`s what it puts out -- has no pair at all, and neither has a
+    node with no Object output. Both still have ports, and the first is where
+    content begins (29.8), which makes it the most natural place to ask from.
+    """
+    out: dict[str, NodePorts] = {}
+    nodes = body.get("nodes")
+    if not isinstance(nodes, YSeq):
+        return out
+    for item in nodes.items:
+        if not isinstance(item, YMap):
+            continue
+        nid = item.get("id")
+        sig = _node_sig(item, sigs)
+        if isinstance(nid, YScalar) and sig is not None:
+            ins, outs = _object_ports(sig)
+            out[nid.text] = (frozenset(ins), frozenset(outs))
+    return out
+
+
 def _node_of(body: YMap, nid: str) -> YMap | None:
     nodes = body.get("nodes")
     if not isinstance(nodes, YSeq):
@@ -510,7 +551,7 @@ def resolve(
     body: YMap,
     endpoint: Endpoint,
     sig: ProcSig,
-    node_relations: dict[str, Relation] | None = None,
+    node_ports: dict[str, NodePorts],
 ) -> Value | None:
     """The body value an endpoint names, or `None` where nothing is there.
 
@@ -520,7 +561,9 @@ def resolve(
 
     A port the process does not have resolves to nothing rather than to an
     unreached value, because `none` is an answer and "there is no such port" is
-    not one.
+    not one. Which ports a node has is read from `body_node_ports`, never from
+    its relation, whose pairs miss every port of a node that has nothing on the
+    other side to pair it with.
     """
     if endpoint.node is None:
         if endpoint.side == INPUTS:
@@ -530,14 +573,13 @@ def resolve(
             return (INPUTS, endpoint.port)
         return returned(body).get(endpoint.port)
 
-    relation = (node_relations or {}).get(endpoint.node)
-    if relation is None:
+    ports = node_ports.get(endpoint.node)
+    if ports is None:
         return None
+    ins, outs = ports
     if endpoint.side == "outputs":
-        if not any(o == endpoint.port for _i, o in relation):
-            return None
-        return (endpoint.node, endpoint.port)
-    if not any(i == endpoint.port for i, _o in relation):
+        return (endpoint.node, endpoint.port) if endpoint.port in outs else None
+    if endpoint.port not in ins:
         return None
     return sources(body).get((endpoint.node, endpoint.port))
 
@@ -579,6 +621,8 @@ def relate(
     node_relations: dict[str, Relation],
     frm: Endpoint,
     to: Endpoint,
+    *,
+    node_ports: dict[str, NodePorts],
 ) -> Answer | None:
     """How content at `frm` may reach `to`, read on the body (29.8).
 
@@ -586,8 +630,8 @@ def relate(
     one value the answer is `identity`: content is where it is. Where the body
     runs the other way the question is reported rather than answered.
     """
-    from_value = resolve(body, frm, sig, node_relations)
-    to_value = resolve(body, to, sig, node_relations)
+    from_value = resolve(body, frm, sig, node_ports)
+    to_value = resolve(body, to, sig, node_ports)
     if from_value is None or to_value is None:
         return None
     if from_value == to_value:

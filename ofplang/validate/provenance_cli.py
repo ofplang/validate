@@ -311,7 +311,8 @@ def _content(args: argparse.Namespace) -> int:
     if sig is None:
         return _fail(f"no signature for {pname!r}")
     node_relations = relation.body_node_relations(body, derived.sigs, derived.relations)
-    answer = relation.relate(body, sig, node_relations, frm, to)
+    node_ports = relation.body_node_ports(body, derived.sigs)
+    answer = relation.relate(body, sig, node_relations, frm, to, node_ports=node_ports)
     if answer is None:
         return _fail(f"{pname} has no port for one of --from {frm} / --to {to}")
     _print_answer(frm, to, answer, args.why, as_json)

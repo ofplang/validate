@@ -23,6 +23,7 @@ import pytest
 
 from ofplang.validate import compartment_kinds as kinds
 from ofplang.validate.compartment_relation import (
+    body_node_ports,
     body_node_relations,
     derive,
     pairs_touching,
@@ -305,6 +306,7 @@ def test_a_none_in_the_middle_cuts_the_relation() -> None:
         node_relations,
         Endpoint("N1", "outputs", "dest"),
         Endpoint(None, "outputs", "plate"),
+        node_ports=body_node_ports(body, derived.sigs),
     )
     assert answer is not None and answer.kind == "identity"
 
@@ -742,6 +744,7 @@ def _ask(doc: dict, frm: Endpoint, to: Endpoint):
         body_node_relations(body, derived.sigs, derived.relations),
         frm,
         to,
+        node_ports=body_node_ports(body, derived.sigs),
     )
 
 

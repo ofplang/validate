@@ -133,6 +133,77 @@ processes:
 entry: stage
 """
 
+CREATING = """\
+spec_version: "0.6"
+
+features:
+  - compartments
+
+types:
+  Plate96:
+    domain: object
+    compartments: {}
+
+processes:
+
+  load_plate:
+    kind: atomic
+    description: |
+      Brings in an empty plate. No Object input, so its relation has no pair,
+      and its output is where content begins (29.8).
+    outputs:
+      plate: { type: Plate96, phase: data }
+    objects:
+      create: [outputs.plate]
+
+  seal:
+    kind: atomic
+    inputs:
+      plate: { type: Plate96, phase: data }
+    outputs:
+      plate: { type: Plate96, phase: data }
+    behavior:
+      - compartment_identity_map
+    objects:
+      map:
+        outputs.plate: inputs.plate
+
+  discard_plate:
+    kind: atomic
+    description: No Object output, so no pair either.
+    inputs:
+      plate: { type: Plate96, phase: data }
+    objects:
+      consume: [inputs.plate]
+
+  run:
+    kind: composite
+    outputs:
+      plate: { type: Plate96, phase: data }
+    body:
+      nodes:
+        - id: Load1
+          process: load_plate
+        - id: Seal1
+          process: seal
+          state:
+            plate: { from: Load1.plate }
+        - id: Discard1
+          process: discard_plate
+          state:
+            plate: { from: Seal1.plate }
+        - id: Load2
+          process: load_plate
+        - id: Seal2
+          process: seal
+          state:
+            plate: { from: Load2.plate }
+      returns:
+        plate: { from: Seal2.plate }
+
+entry: run
+"""
+
 INVALID = 'spec_version: "0.6"\nprocesses: {}\n'
 
 
@@ -147,6 +218,13 @@ def document(tmp_path: Path) -> str:
 def replacing(tmp_path: Path) -> str:
     path = tmp_path / "stage.workflow.yaml"
     path.write_text(REPLACING, encoding="utf-8")
+    return str(path)
+
+
+@pytest.fixture
+def creating(tmp_path: Path) -> str:
+    path = tmp_path / "run.workflow.yaml"
+    path.write_text(CREATING, encoding="utf-8")
     return str(path)
 
 
@@ -212,6 +290,55 @@ def test_a_question_asked_backwards_says_so(document: str, capsys) -> None:
         == EXIT_OK
     )
     assert "not before" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "frm,to,expected",
+    [
+        # From a node with no Object input: the plate it creates, onwards.
+        ("Load1.outputs.plate", "Seal1.outputs.plate", "identity"),
+        ("Load1.outputs.plate", "outputs.plate", "none"),
+        # To a node with no Object output: what it consumes.
+        ("Load1.outputs.plate", "Discard1.inputs.plate", "identity"),
+        ("Load2.outputs.plate", "Discard1.inputs.plate", "none"),
+        # To a created output: nothing before it reaches it.
+        ("Seal1.outputs.plate", "Load2.outputs.plate", "none"),
+    ],
+)
+def test_a_port_of_a_node_with_nothing_to_pair_it_with_may_be_named(
+    creating: str, frm: str, to: str, expected: str, capsys
+) -> None:
+    """A node's ports are its target's, not the pairs of its relation. A
+    `create`-only node has no pair, and its output is where content begins --
+    the most natural place to ask from (29.8)."""
+    assert main(["content", creating, "--from", frm, "--to", to]) == EXIT_OK
+    assert capsys.readouterr().out.strip() == expected
+
+
+def test_why_reads_from_a_created_output(creating: str, capsys) -> None:
+    argv = ["content", creating, "--from", "Load2.outputs.plate", "--to", "outputs.plate"]
+    assert main([*argv, "--why"]) == EXIT_OK
+    out = capsys.readouterr().out
+    assert out.startswith("identity")
+    assert "Seal2.plate" in out and "Seal1.plate" not in out
+
+
+def test_a_created_output_asked_backwards_says_so(creating: str, capsys) -> None:
+    argv = ["content", creating, "--from", "Seal1.outputs.plate", "--to", "Load1.outputs.plate"]
+    assert main(argv) == EXIT_OK
+    assert "not before" in capsys.readouterr().out
+
+
+def test_a_port_a_create_only_node_does_not_have_is_a_usage_error(
+    creating: str, capsys
+) -> None:
+    for frm, to in (
+        ("Load1.outputs.nope", "Seal1.outputs.plate"),
+        ("Load1.inputs.plate", "Seal1.outputs.plate"),
+        ("Load1.outputs.plate", "Discard1.outputs.plate"),
+    ):
+        assert main(["content", creating, "--from", frm, "--to", to]) == EXIT_USAGE
+    assert "has no port" in capsys.readouterr().err
 
 
 def test_json_is_structured(document: str, capsys) -> None:
